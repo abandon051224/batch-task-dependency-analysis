@@ -53,7 +53,8 @@ code/
 │   ├── parser.py           # CSV / Excel 任务清单解析
 │   ├── analyzer.py         # 核心分析：校验 / 环检测 / 拓扑排序 / 直接与传递双向查询
 │   ├── reporter.py         # 结构化报告生成与落库
-│   └── cli.py              # 命令行交互入口
+│   ├── cli.py              # 命令行交互入口
+│   └── gui.py              # tkinter 图形界面入口
 ├── scripts/
 │   ├── import_excel.py     # 样例（CSV/Excel）入库
 │   └── run_demo.py         # 分析演示 + 双向查询演示
@@ -76,6 +77,9 @@ python scripts/run_demo.py
 
 # 3) 命令行交互
 python -m app.cli
+
+# 图形界面（tkinter，标准库自带，无需额外安装）
+python -m app.gui
 
 # 4) 运行单元测试
 python -m unittest discover -s tests -v
