@@ -1,0 +1,17 @@
+# 本机数据库连接配置（含密码），不提交 Git
+config.ini
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器
+.vscode/
+.idea/
+
+# 运行产物 / 日志
+*.log
+output/
