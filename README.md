@@ -14,9 +14,15 @@
 ## 2. 安装与配置
 
 ```bash
-# 在 code 目录下安装依赖
+# 1) 在 code 目录下创建并激活虚拟环境（Windows）
+python -m venv .venv
+.venv\Scripts\activate
+
+# 2) 安装依赖
 python -m pip install -r requirements.txt
 ```
+
+> 也可在 VS Code 中按 `Ctrl+Shift+P` → `Python: Select Interpreter`，选择工程内 `.venv\Scripts\python.exe`，终端会自动使用该虚拟环境。
 
 复制 `config.example.ini` 为 `config.ini`，填写本机 MySQL 连接信息：
 
@@ -40,6 +46,7 @@ code/
 ├── config.ini              # 本机配置（不提交 Git）
 ├── requirements.txt         # Python 依赖
 ├── schema.sql               # 建库建表脚本（幂等）
+├── data/                    # 两份样例 Excel（随工程打包，相对路径读取）
 ├── app/
 │   ├── config.py           # 配置读取
 │   ├── db.py               # 数据库访问层
@@ -101,6 +108,30 @@ python -m unittest discover -s tests -v
 - `输入样例2.xlsx`（批次 normal）：20 个任务、25 条依赖，正常 DAG。
 - `输入样例1.xlsx`（批次 cyclic）：11 个任务、11 条依赖，含环路 `JOB_105 → JOB_106 → JOB_107 → JOB_108 → JOB_105`。
 
-## 9. Git 记录
+## 9. 打包迁移到其他电脑（可移植说明）
+
+代码全部使用**相对路径**：以工程目录 `BASE_DIR` 定位 `data/` 样例与配置文件，不写死本机盘符；整个 `code` 文件夹复制到任意目录都能运行。
+
+**随包提交的内容**：`app/`、`scripts/`、`tests/`、`data/`（两份样例）、`schema.sql`、`requirements.txt`、`config.example.ini`、`README.md`。
+**不随包提交**：`.venv/`（虚拟环境，可重建）、`config.ini`（本机密码）、`__pycache__/`。
+
+**在另一台电脑上运行的步骤**：
+1. 安装 Python 3.x，并启动本机 MySQL 服务。
+2. 解压 `code` 文件夹，终端进入该目录，创建虚拟环境并安装依赖：
+   ```bash
+   python -m venv .venv
+   .venv\Scripts\activate
+   python -m pip install -r requirements.txt
+   ```
+3. 复制 `config.example.ini` 为 `config.ini`，填写那台机器的 MySQL 主机、端口、账号、密码。
+4. 入库并运行（首次运行会自动建库建表）：
+   ```bash
+   python scripts/import_excel.py
+   python scripts/run_demo.py
+   ```
+
+> 唯一需要按机器修改的只有 `config.ini` 里的数据库连接信息；代码、样例数据、表结构都不依赖本机绝对路径。
+
+## 10. Git 记录
 
 代码在本地 Git 仓库初始化并保留提交记录；远程链接按需推送。提交信息按功能节点记录（初始化工程、入库与数据模型、核心分析算法、测试与报告生成）。

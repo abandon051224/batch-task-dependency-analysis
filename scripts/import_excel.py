@@ -3,7 +3,7 @@
 
 用法（在 code 目录下）：
     python scripts/import_excel.py
-默认读取 D:\\download 下的两份样例；也可通过参数指定路径。
+默认读取工程内 data/ 目录下的两份样例；也可通过参数指定路径。
 """
 import sys
 from pathlib import Path
@@ -16,10 +16,11 @@ from app import db
 from app.parser import read_excel
 from app.analyzer import TaskDependencyAnalyzer
 
-# 批次 -> 样例文件默认路径
+# 批次 -> 样例文件（工程内 data 目录，相对路径，便于打包迁移）
+DATA_DIR = BASE_DIR / "data"
 SAMPLES = {
-    "normal": r"D:\download\输入样例2.xlsx",
-    "cyclic": r"D:\download\输入样例1.xlsx",
+    "normal": str(DATA_DIR / "输入样例2.xlsx"),
+    "cyclic": str(DATA_DIR / "输入样例1.xlsx"),
 }
 
 
