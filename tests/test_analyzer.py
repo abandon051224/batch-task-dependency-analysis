@@ -3,8 +3,15 @@
 
 运行（在 code 目录下）：
     python -m unittest discover -s tests -v
+也可直接运行本文件：
+    python tests/test_analyzer.py
 """
+import sys
 import unittest
+from pathlib import Path
+
+# 把工程根目录加入导入路径，保证直接运行本文件时也能找到 app 包
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.analyzer import TaskDependencyAnalyzer
 
