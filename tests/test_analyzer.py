@@ -9,10 +9,12 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 # 把工程根目录加入导入路径，保证直接运行本文件时也能找到 app 包
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app import reporter
 from app.analyzer import TaskDependencyAnalyzer
 
 
@@ -39,6 +41,17 @@ class TestNormalDAG(unittest.TestCase):
     def test_transitive_closure(self):
         self.assertEqual(set(self.an.downstream("A")), {"B", "C", "D", "E"})
         self.assertEqual(set(self.an.upstream("D")), {"A", "B", "C"})
+
+    def test_direct_relations(self):
+        self.assertEqual(self.an.direct_upstream("C"), ["B"])
+        self.assertEqual(self.an.direct_downstream("B"), ["C", "E"])
+
+    def test_duplicate_edge_deduplicated(self):
+        an = TaskDependencyAnalyzer({"A": "a", "B": "b"}, [("A", "B"), ("A", "B")])
+        self.assertEqual(an.predecessors["B"], ["A"])
+        self.assertEqual(an.successors["A"], ["B"])
+        self.assertEqual(len(an.predecessors["B"]), 1)
+        self.assertEqual(an.topological_sort()["order"], ["A", "B"])
 
     def test_validate_ok(self):
         types_ = [v["check_type"] for v in self.an.validate()]
@@ -75,15 +88,59 @@ class TestAbnormal(unittest.TestCase):
         topo = an.topological_sort()
         self.assertTrue(topo["has_cycle"])
         self.assertEqual(set(topo["remaining"]), {"A", "B", "C"})
+        self.assertEqual(set(topo["cycle_nodes"]), {"A", "B", "C"})
+        self.assertEqual(topo["missing_blocked"], [])
 
     def test_missing_dependency(self):
         an = TaskDependencyAnalyzer({"D": "任务D"}, [("X", "D")])  # X 不存在
         reports = an.validate()
         self.assertTrue(any(r["check_type"] == "MISSING_DEP" for r in reports))
+        topo = an.topological_sort()
+        self.assertFalse(topo["has_cycle"])
+        self.assertEqual(topo["order"], [])
+        self.assertEqual(topo["remaining"], ["D"])
+        self.assertEqual(topo["cycle_nodes"], [])
+        self.assertEqual(topo["missing_blocked"], ["D"])
+
+    def test_direct_relation_filters_unknown_node(self):
+        an = TaskDependencyAnalyzer({"D": "任务D"}, [("X", "D")])  # X 不存在
+        self.assertEqual(an.direct_upstream("D"), [])
+        self.assertEqual(an.direct_downstream("D"), [])
+
+    def test_node_blocked_indirectly_by_cycle(self):
+        # D 依赖环上的 A，本身不在环上，应归入受环路阻塞，而非缺失依赖阻塞
+        an = TaskDependencyAnalyzer(
+            {"A": "a", "B": "b", "C": "c", "D": "d"},
+            [("A", "B"), ("B", "C"), ("C", "A"), ("A", "D")],
+        )
+        topo = an.topological_sort()
+        self.assertEqual(topo["cycle_blocked"], ["D"])
+        self.assertEqual(topo["missing_blocked"], [])
+
+    def test_report_does_not_classify_missing_dependency_as_cycle(self):
+        with patch("app.reporter.db.load_tasks", return_value={"D": "任务D"}), \
+                patch("app.reporter.db.load_edges", return_value=[("X", "D")]), \
+                patch("app.reporter.db.save_reports"):
+            result = reporter.analyze_from_db("test")
+
+        self.assertFalse(result["topo"]["has_cycle"])
+        self.assertEqual(result["cycles"], [])
+        self.assertFalse(result["legal"])
+        self.assertIn("MISSING_DEP", [item["check_type"] for item in result["validation"]])
 
     def test_duplicate_ids(self):
         rows = [{"task_id": "A"}, {"task_id": "A"}, {"task_id": "B"}]
         self.assertEqual(TaskDependencyAnalyzer.detect_duplicate_ids(rows), ["A"])
+
+    def test_cycle_report_drops_ok(self):
+        with patch("app.reporter.db.load_tasks", return_value={"A": "a", "B": "b", "C": "c"}), \
+                patch("app.reporter.db.load_edges", return_value=[("A", "B"), ("B", "C"), ("C", "A")]), \
+                patch("app.reporter.db.save_reports"):
+            result = reporter.analyze_from_db("cycle")
+        types_ = [item["check_type"] for item in result["validation"]]
+        self.assertIn("CYCLE", types_)
+        self.assertNotIn("OK", types_)
+        self.assertFalse(result["legal"])
 
 
 if __name__ == "__main__":

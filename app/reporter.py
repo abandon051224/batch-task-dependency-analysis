@@ -29,6 +29,11 @@ def analyze_from_db(batch: str) -> dict:
             "message": "检测到循环依赖：" + " → ".join(cycle),
         })
 
+    # 已检出缺失依赖或环路时，不再保留“校验通过”结论
+    has_issue = any(v["check_type"] in ("MISSING_DEP", "CYCLE") for v in validation)
+    if has_issue:
+        validation = [v for v in validation if v["check_type"] != "OK"]
+
     legal = not any(v["check_type"] in ("MISSING_DEP", "CYCLE") for v in validation)
     result = {
         "batch": batch,
@@ -69,8 +74,15 @@ def render_text(result: dict) -> str:
     order = result["topo"]["order"]
     if order:
         lines.append("  " + " → ".join(order))
-    if result["topo"]["remaining"]:
-        lines.append("  卷入环路、未能排序的任务：" + ", ".join(result["topo"]["remaining"]))
+    cycle_nodes = result["topo"].get("cycle_nodes", [])
+    missing_blocked = result["topo"].get("missing_blocked", [])
+    cycle_blocked = result["topo"].get("cycle_blocked", [])
+    if cycle_nodes:
+        lines.append("  卷入环路的任务：" + ", ".join(cycle_nodes))
+    if cycle_blocked:
+        lines.append("  受环路影响未能排序的任务：" + ", ".join(cycle_blocked))
+    if missing_blocked:
+        lines.append("  被缺失依赖阻塞的任务：" + ", ".join(missing_blocked))
     return "\n".join(lines)
 
 
@@ -82,6 +94,8 @@ def query_relation(batch: str, task_id: str) -> dict:
     return {
         "task_id": task_id,
         "task_name": tasks.get(task_id),
+        "direct_upstream": analyzer.direct_upstream(task_id),
+        "direct_downstream": analyzer.direct_downstream(task_id),
         "upstream": analyzer.upstream(task_id),
         "downstream": analyzer.downstream(task_id),
     }

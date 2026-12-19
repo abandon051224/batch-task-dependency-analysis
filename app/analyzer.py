@@ -21,7 +21,11 @@ class TaskDependencyAnalyzer:
         self.tasks = dict(tasks)
         self.successors: dict[str, list[str]] = {t: [] for t in self.tasks}  # 前驱 -> 后继
         self.predecessors: dict[str, list[str]] = {t: [] for t in self.tasks}  # 后继 -> 前驱
+        seen_edges: set[tuple[str, str]] = set()
         for dep, task in edges:
+            if (dep, task) in seen_edges:
+                continue  # 重复依赖边去重，避免邻接表堆积、入度虚高
+            seen_edges.add((dep, task))
             if dep in self.successors:
                 self.successors[dep].append(task)
             if task in self.predecessors:
@@ -91,7 +95,8 @@ class TaskDependencyAnalyzer:
         """Kahn 算法生成执行顺序。
 
         返回 {"order": [...], "has_cycle": bool, "remaining": [...]}。
-        存在环路时 order 为可排序部分，remaining 为卷入环路的节点。
+        remaining 是未能排序的任务，可能由环路或缺失依赖造成；
+        has_cycle 只表示实际检测到了环路。
         """
         indegree = {t: len(self.predecessors[t]) for t in self.tasks}
         queue = deque([t for t, d in indegree.items() if d == 0])
@@ -103,8 +108,30 @@ class TaskDependencyAnalyzer:
                 indegree[nxt] -= 1
                 if indegree[nxt] == 0:
                     queue.append(nxt)
-        remaining = [t for t in self.tasks if t not in set(order)]
-        return {"order": order, "has_cycle": bool(remaining), "remaining": remaining}
+        ordered = set(order)
+        remaining = [t for t in self.tasks if t not in ordered]
+        cycle_nodes = set()
+        for cycle in self.detect_cycles():
+            cycle_nodes.update(cycle)
+        # 未排序任务区分成因：卷入环路 / 被缺失依赖阻塞 / 受环路间接阻塞
+        missing_blocked: list[str] = []
+        cycle_blocked: list[str] = []
+        for t in remaining:
+            if t in cycle_nodes:
+                continue
+            upstream = self.predecessors.get(t, [])
+            if any(u not in self.tasks for u in upstream):
+                missing_blocked.append(t)
+            else:
+                cycle_blocked.append(t)
+        return {
+            "order": order,
+            "has_cycle": bool(cycle_nodes),
+            "remaining": remaining,
+            "cycle_nodes": sorted(cycle_nodes),
+            "missing_blocked": missing_blocked,
+            "cycle_blocked": cycle_blocked,
+        }
 
     # ---------- 传递依赖双向查询 ----------
     def _closure(self, start: str, adjacency: dict[str, list[str]]) -> list[str]:
@@ -127,3 +154,11 @@ class TaskDependencyAnalyzer:
     def downstream(self, task_id: str) -> list[str]:
         """返回全部后继（直接 + 间接，影响范围：改了它会波及谁）。"""
         return self._closure(task_id, self.successors)
+
+    def direct_upstream(self, task_id: str) -> list[str]:
+        """返回任务的直接前置依赖（仅保留任务集合内已知节点）。"""
+        return [x for x in self.predecessors.get(task_id, []) if x in self.tasks]
+
+    def direct_downstream(self, task_id: str) -> list[str]:
+        """返回直接依赖该任务的后继任务（仅保留已知节点）。"""
+        return [x for x in self.successors.get(task_id, []) if x in self.tasks]

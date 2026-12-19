@@ -2,8 +2,8 @@
 """数据库访问层：连接、建表、批次数据读写与检查报告落库。
 
 表结构与报告数据字典一一对应：
-  task(task_id, task_name, source_batch, remark)
-  dependency(id, task_id, dep_task_id)
+  task(source_batch, task_id, task_name, remark)，主键 (source_batch, task_id)
+  dependency(id, source_batch, task_id, dep_task_id)
   check_report(report_id, source_batch, check_type, target_id, message, created_at)
 """
 from pathlib import Path
@@ -63,18 +63,18 @@ def replace_batch(batch: str, tasks: list[dict], edges: list[tuple[str, str]]) -
     conn = get_connection()
     try:
         with conn.cursor() as cur:
-            # 外键约束下先删边、再删任务
-            cur.execute("DELETE FROM dependency WHERE task_id IN (SELECT task_id FROM task WHERE source_batch=%s)", (batch,))
+            # 外键约束下先删边、再删任务（均按批次）
+            cur.execute("DELETE FROM dependency WHERE source_batch=%s", (batch,))
             cur.execute("DELETE FROM task WHERE source_batch=%s", (batch,))
             for t in tasks:
                 cur.execute(
-                    "INSERT INTO task(task_id, task_name, source_batch, remark) VALUES (%s,%s,%s,%s)",
-                    (t["task_id"], t["task_name"], batch, t.get("remark")),
+                    "INSERT INTO task(source_batch, task_id, task_name, remark) VALUES (%s,%s,%s,%s)",
+                    (batch, t["task_id"], t["task_name"], t.get("remark")),
                 )
             for dep, task in edges:
                 cur.execute(
-                    "INSERT IGNORE INTO dependency(task_id, dep_task_id) VALUES (%s,%s)",
-                    (task, dep),
+                    "INSERT IGNORE INTO dependency(source_batch, task_id, dep_task_id) VALUES (%s,%s,%s)",
+                    (batch, task, dep),
                 )
         conn.commit()
     finally:
@@ -98,8 +98,7 @@ def load_edges(batch: str) -> list[tuple[str, str]]:
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT d.dep_task_id, d.task_id FROM dependency d "
-                "JOIN task t ON d.task_id=t.task_id WHERE t.source_batch=%s",
+                "SELECT dep_task_id, task_id FROM dependency WHERE source_batch=%s",
                 (batch,))
             return [(r[0], r[1]) for r in cur.fetchall()]
     finally:

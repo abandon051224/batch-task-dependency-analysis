@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Excel 任务清单解析层。
+"""CSV / Excel 任务清单解析层。
 
 两份样例前几行为标题/任务名称/编制人等元信息，随后是中文表头行，
 normal 样例在表头下还有一行英文字段名（task_id/task_name/depends_on）。
 本模块负责定位表头、跳过字段名行、拆分多个前置任务。
 """
+import csv
 import re
 from pathlib import Path
 
@@ -12,6 +13,17 @@ import openpyxl
 
 # 前置任务分隔符：中文分号、英文分号、逗号
 _SPLIT_RE = re.compile(r"[;；,，]")
+_HEADER_ALIASES = {
+    "task_id": "task_id",
+    "任务编号": "task_id",
+    "task_name": "task_name",
+    "任务名称": "task_name",
+    "任务名": "task_name",
+    "depends_on": "depends_on",
+    "depends": "depends_on",
+    "前置任务编号": "depends_on",
+    "前置任务": "depends_on",
+}
 
 
 def _split_depends(raw) -> list[str]:
@@ -77,3 +89,46 @@ def read_excel(path: str) -> dict:
         tasks.append({"task_id": task_id, "task_name": task_name, "depends": depends})
 
     return {"meta": meta, "tasks": tasks}
+
+
+def read_csv(path: str) -> dict:
+    """读取 CSV 任务清单，支持中英文列名和 UTF-8 / UTF-8 BOM 编码。"""
+    meta = {"source_file": Path(path).name, "title": None, "task_set": None, "author": None}
+    tasks: list[dict] = []
+
+    with open(path, encoding="utf-8-sig", newline="") as csv_file:
+        reader = csv.DictReader(csv_file)
+        if not reader.fieldnames:
+            raise ValueError(f"{path} 中未找到 CSV 表头")
+
+        columns: dict[str, str] = {}
+        for field in reader.fieldnames:
+            if field is not None:
+                canonical = _HEADER_ALIASES.get(field.strip().lower())
+                if canonical:
+                    columns.setdefault(canonical, field)
+
+        required = ("task_id", "task_name", "depends_on")
+        missing = [column for column in required if column not in columns]
+        if missing:
+            raise ValueError(f"{path} 缺少 CSV 列：{', '.join(missing)}")
+
+        for row in reader:
+            task_id = (row.get(columns["task_id"]) or "").strip()
+            if not task_id:
+                continue
+            task_name = (row.get(columns["task_name"]) or "").strip()
+            depends = _split_depends(row.get(columns["depends_on"]))
+            tasks.append({"task_id": task_id, "task_name": task_name, "depends": depends})
+
+    return {"meta": meta, "tasks": tasks}
+
+
+def read_tasks(path: str) -> dict:
+    """按文件扩展名读取 CSV 或 Excel 任务清单。"""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".csv":
+        return read_csv(path)
+    if suffix in (".xlsx", ".xlsm"):
+        return read_excel(path)
+    raise ValueError(f"不支持的任务文件格式：{suffix or '(无扩展名)'}")
