@@ -143,4 +143,4 @@ python -m unittest discover -s tests -v
 
 ## 10. Git 记录
 
-代码在本地 Git 仓库初始化并保留 8 个提交节点（初始化工程、入库与数据模型、核心分析算法、测试与报告生成、CSV 样例与组合键修复、tkinter 图形界面等）；远程链接按需推送。提交哈希详见报告附录 A.5。
+代码在本地 Git 仓库初始化并持续提交，节点涵盖初始化工程、入库与数据模型、核心分析算法、测试与报告生成、CSV 样例与组合键修复、tkinter 图形界面、界面视觉优化与文档同步等；提交作者统一为 abandon051224，已全部推送至远程仓库 https://github.com/abandon051224/batch-task-dependency-analysis （分支 main）。提交哈希详见报告附录 A.3。
