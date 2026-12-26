@@ -19,16 +19,17 @@ from app import db, reporter
 from scripts.import_excel import import_batch, SAMPLES
 
 # ---------- 配色 ----------
-BG = "#F4F7FB"          # 窗口背景
-PANEL = "#FFFFFF"       # 卡片背景
-PRIMARY = "#2F6B9A"     # 主色
-BTN = "#4A90C2"         # 按钮
-BTN_ACTIVE = "#3A7BA8"
-TEXT = "#1F2D3D"        # 主文字
-MUTED = "#6B7A8D"       # 次要文字
-BORDER = "#D5DDE6"
-OK = "#2E8B6F"
-WARN = "#C0563B"
+BG = "#F1F5F9"
+PANEL = "#FFFFFF"
+FIELD = "#F8FAFC"
+PRIMARY = "#173B63"
+BTN = "#2563EB"
+BTN_ACTIVE = "#1D4ED8"
+TEXT = "#1E293B"
+MUTED = "#64748B"
+BORDER = "#DCE4EE"
+OK = "#16805D"
+WARN = "#B45309"
 
 FONT = "Microsoft YaHei UI"
 MONO = "Consolas"
@@ -38,8 +39,8 @@ class DepGui(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("批处理任务依赖关系分析工具")
-        self.geometry("960x720")
-        self.minsize(860, 640)
+        self.geometry("1040x800")
+        self.minsize(920, 700)
         self.configure(bg=BG)
 
         self._build_header()
@@ -54,81 +55,126 @@ class DepGui(tk.Tk):
     # ---------- 界面搭建 ----------
     def _build_header(self) -> None:
         header = tk.Frame(self, bg=BG)
-        header.pack(fill="x", padx=24, pady=(20, 10))
-        tk.Label(header, text="批处理任务依赖关系分析工具", font=(FONT, 20, "bold"),
-                 fg=PRIMARY, bg=BG).pack(anchor="w")
-        tk.Label(header, text="任务读取 · 合法性检查 · 循环依赖检测 · 拓扑排序 · 上下游关系查询",
-                 font=(FONT, 10), fg=MUTED, bg=BG).pack(anchor="w", pady=(4, 0))
+        header.pack(fill="x", padx=30, pady=(24, 12))
+        tk.Label(header, text="TASK DEPENDENCY ANALYZER", font=(FONT, 9, "bold"),
+                 fg=BTN, bg=BG).pack(anchor="w")
+        tk.Label(header, text="批处理任务依赖分析", font=(FONT, 23, "bold"),
+                 fg=PRIMARY, bg=BG).pack(anchor="w", pady=(5, 0))
+        tk.Label(header, text="导入任务清单，检查依赖关系并生成可执行顺序",
+                 font=(FONT, 10), fg=MUTED, bg=BG).pack(anchor="w", pady=(5, 0))
 
     def _card(self, parent: tk.Widget) -> tk.Frame:
         card = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER,
                         highlightthickness=1, bd=0)
         return card
 
+    def _section_heading(self, parent: tk.Widget, title: str, subtitle: str) -> None:
+        heading = tk.Frame(parent, bg=PANEL)
+        heading.grid(row=0, column=0, columnspan=5, sticky="ew", pady=(0, 12))
+        tk.Label(heading, text=title, font=(FONT, 12, "bold"),
+                 fg=TEXT, bg=PANEL).pack(anchor="w")
+        tk.Label(heading, text=subtitle, font=(FONT, 9),
+                 fg=MUTED, bg=PANEL).pack(anchor="w", pady=(3, 0))
+
+    def _button(self, parent: tk.Widget, text: str, command, primary: bool = False) -> tk.Button:
+        return tk.Button(
+            parent,
+            text=text,
+            command=command,
+            font=(FONT, 10, "bold" if primary else "normal"),
+            fg="white" if primary else TEXT,
+            bg=BTN if primary else FIELD,
+            activebackground=BTN_ACTIVE if primary else "#E9EFF6",
+            activeforeground="white" if primary else TEXT,
+            relief="flat",
+            bd=0,
+            padx=16,
+            pady=8,
+            cursor="hand2",
+            highlightthickness=0,
+        )
+
     def _build_import_panel(self) -> None:
         card = self._card(self)
-        card.pack(fill="x", padx=24, pady=8)
+        card.pack(fill="x", padx=30, pady=7)
         inner = tk.Frame(card, bg=PANEL)
-        inner.pack(fill="x", padx=16, pady=14)
+        inner.pack(fill="x", padx=20, pady=18)
+        self._section_heading(inner, "任务批次", "选择已有批次进行分析，或导入新的任务清单。")
 
         tk.Label(inner, text="批次", font=(FONT, 11, "bold"), fg=TEXT, bg=PANEL).grid(
-            row=0, column=0, sticky="w", padx=(0, 8))
+            row=1, column=0, sticky="w", padx=(0, 10))
         self.batch_var = tk.StringVar(value="normal")
-        tk.Entry(inner, textvariable=self.batch_var, font=(FONT, 11), width=18,
-                 bg=BG, fg=TEXT, relief="solid", bd=1, highlightthickness=1,
-                 highlightcolor=BTN).grid(row=0, column=1, sticky="w")
+        tk.Entry(
+            inner, textvariable=self.batch_var, font=(FONT, 11), width=20,
+            bg=FIELD, fg=TEXT, relief="flat", bd=0, highlightthickness=1,
+            highlightbackground=BORDER, highlightcolor=BTN, insertbackground=TEXT,
+        ).grid(row=1, column=1, sticky="w", ipady=7)
 
-        tk.Button(inner, text="分析批次", font=(FONT, 11), fg="white", bg=BTN,
-                  activebackground=BTN_ACTIVE, activeforeground="white", relief="flat",
-                  padx=16, pady=6, command=self._on_analyze).grid(row=0, column=2, padx=12)
-
-        tk.Button(inner, text="导入样例 CSV", font=(FONT, 10), fg=TEXT, bg=BG,
-                  activebackground=BORDER, relief="solid", bd=1, padx=12, pady=6,
-                  command=self._on_import_samples).grid(row=1, column=0, columnspan=2, sticky="w", pady=(10, 0))
-        tk.Button(inner, text="导入自定义 CSV / Excel", font=(FONT, 10), fg=TEXT, bg=BG,
-                  activebackground=BORDER, relief="solid", bd=1, padx=12, pady=6,
-                  command=self._on_import_file).grid(row=1, column=2, sticky="w", pady=(10, 0))
+        self._button(inner, "分析批次", self._on_analyze, primary=True).grid(
+            row=1, column=2, padx=(12, 0), sticky="w")
+        self._button(inner, "导入样例", self._on_import_samples).grid(
+            row=1, column=3, padx=(18, 8), sticky="w")
+        self._button(inner, "导入 CSV / Excel", self._on_import_file).grid(
+            row=1, column=4, sticky="w")
 
     def _build_query_panel(self) -> None:
         card = self._card(self)
-        card.pack(fill="x", padx=24, pady=8)
+        card.pack(fill="x", padx=30, pady=7)
         inner = tk.Frame(card, bg=PANEL)
-        inner.pack(fill="x", padx=16, pady=12)
+        inner.pack(fill="x", padx=20, pady=18)
+        self._section_heading(inner, "依赖关系查询", "查看任务的直接依赖以及完整上下游影响范围。")
 
         tk.Label(inner, text="任务编号", font=(FONT, 11, "bold"), fg=TEXT, bg=PANEL).grid(
-            row=0, column=0, sticky="w", padx=(0, 8))
+            row=1, column=0, sticky="w", padx=(0, 10))
         self.task_var = tk.StringVar()
-        tk.Entry(inner, textvariable=self.task_var, font=(FONT, 11), width=18,
-                 bg=BG, fg=TEXT, relief="solid", bd=1, highlightthickness=1,
-                 highlightcolor=BTN).grid(row=0, column=1, sticky="w")
-        tk.Button(inner, text="查询上下游", font=(FONT, 11), fg="white", bg=BTN,
-                  activebackground=BTN_ACTIVE, activeforeground="white", relief="flat",
-                  padx=16, pady=6, command=self._on_query).grid(row=0, column=2, padx=12)
+        tk.Entry(
+            inner, textvariable=self.task_var, font=(FONT, 11), width=20,
+            bg=FIELD, fg=TEXT, relief="flat", bd=0, highlightthickness=1,
+            highlightbackground=BORDER, highlightcolor=BTN, insertbackground=TEXT,
+        ).grid(row=1, column=1, sticky="w", ipady=7)
+        self._button(inner, "查询上下游", self._on_query, primary=True).grid(
+            row=1, column=2, padx=(12, 0), sticky="w")
 
-        self.query_text = tk.Label(inner, text="", font=(FONT, 10), fg=MUTED, bg=PANEL,
-                                   justify="left", wraplength=760)
-        self.query_text.grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        self.query_text = tk.Label(
+            inner, text="", font=(FONT, 10), fg=MUTED, bg=FIELD,
+            justify="left", anchor="w", wraplength=850, padx=12, pady=10,
+        )
+        self.query_text.grid(row=2, column=0, columnspan=5, sticky="ew", pady=(14, 0))
+        inner.grid_columnconfigure(4, weight=1)
 
     def _build_report_panel(self) -> None:
         card = self._card(self)
-        card.pack(fill="both", expand=True, padx=24, pady=8)
-        tk.Label(card, text="分析报告", font=(FONT, 11, "bold"), fg=TEXT, bg=PANEL).pack(
-            anchor="w", padx=16, pady=(12, 4))
+        card.pack(fill="both", expand=True, padx=30, pady=7)
+        report_header = tk.Frame(card, bg=PANEL)
+        report_header.pack(fill="x", padx=20, pady=(16, 10))
+        tk.Label(report_header, text="分析报告", font=(FONT, 12, "bold"),
+                 fg=TEXT, bg=PANEL).pack(anchor="w")
+        tk.Label(report_header, text="分析结果和执行顺序会显示在这里",
+                 font=(FONT, 9), fg=MUTED, bg=PANEL).pack(anchor="w", pady=(3, 0))
         self.report_box = scrolledtext.ScrolledText(
-            card, font=(MONO, 10), fg=TEXT, bg=BG, relief="flat", bd=0,
-            wrap="word", state="disabled", padx=12, pady=10)
-        self.report_box.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+            card, font=(MONO, 10), fg=TEXT, bg=FIELD, relief="flat", bd=0,
+            wrap="word", state="disabled", padx=16, pady=14,
+            insertbackground=TEXT, selectbackground="#BFDBFE",
+        )
+        self.report_box.pack(fill="both", expand=True, padx=20, pady=(0, 18))
 
     def _build_status_bar(self) -> None:
         self.status_var = tk.StringVar()
-        self.status_bar = tk.Label(self, textvariable=self.status_var, font=(FONT, 9), fg=MUTED,
-                                   bg=BG, anchor="w", padx=24)
-        self.status_bar.pack(fill="x", pady=(4, 12))
+        self.status_bar = tk.Label(
+            self, textvariable=self.status_var, font=(FONT, 9),
+            fg=MUTED, bg="#E8EEF5", anchor="w", padx=14, pady=8,
+        )
+        self.status_bar.pack(fill="x", padx=30, pady=(5, 18))
 
     # ---------- 业务动作 ----------
     def _set_status(self, msg: str, color: str = MUTED) -> None:
         self.status_var.set(msg)
-        self.status_bar.configure(fg=color)
+        background = "#E8EEF5"
+        if color == OK:
+            background = "#E8F5EF"
+        elif color == WARN:
+            background = "#FFF3E8"
+        self.status_bar.configure(fg=color, bg=background)
 
     def _write_report(self, text: str) -> None:
         self.report_box.configure(state="normal")
@@ -148,7 +194,7 @@ class DepGui(tk.Tk):
                 lines.append(f"[入库] {batch}: {stat['task_count']} 任务 / {stat['edge_count']} 边"
                              f"（{stat['meta']['source_file']}）")
             self._write_report("\n".join(lines))
-            self._set_status("样例 CSV 入库完成。", OK)
+            self._set_status("样例任务导入完成。", OK)
         except Exception as exc:
             messagebox.showerror("入库失败", str(exc))
             self._set_status(f"入库失败：{exc}", WARN)
